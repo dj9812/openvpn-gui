@@ -21,6 +21,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 #include <commctrl.h>
 
 #include "main.h"
@@ -138,7 +139,7 @@ typedef struct
 static struct
 {
     int conn_id; /* -1 = nothing applied */
-    WCHAR subnet[20];
+    WCHAR scope[512]; /* comma list of subnets allowed through the firewall */
     BOOL dmz_applied;
     applied_tcp_t tcp_applied[PORTFWD_MAX_RULES];
     int num_tcp;
@@ -354,6 +355,105 @@ DeriveSubnet24(const WCHAR *ip, WCHAR *subnet, size_t len)
     }
 }
 
+static int
+PopCount32(UINT v)
+{
+    int n = 0;
+    while (v)
+    {
+        v &= v - 1;
+        n++;
+    }
+    return n;
+}
+
+/*
+ * Build the list of source subnets the firewall rules should allow. The VPN
+ * is not a single /24: the server can route multiple client LANs (e.g.
+ * 10.142.103.0/24 behind another client), so collect every subnet the route
+ * table points at the VPN interface (the one owning vpn_ip). The local /24
+ * is always included as the fallback. Output is a comma-separated CIDR list
+ * like "10.250.1.0/24,10.142.103.0/24" for netsh remoteip=.
+ */
+static void
+BuildVpnScopeList(const WCHAR *vpn_ip, WCHAR *scope, size_t scope_len)
+{
+    DeriveSubnet24(vpn_ip, scope, scope_len);
+
+    /* find the interface index owning the VPN IP */
+    IN_ADDR want = { 0 };
+    if (InetPtonW(AF_INET, vpn_ip, &want) != 1)
+    {
+        return;
+    }
+    DWORD asize = 0;
+    if (GetIpAddrTable(NULL, &asize, 0) != ERROR_INSUFFICIENT_BUFFER || asize == 0)
+    {
+        return;
+    }
+    PMIB_IPADDRTABLE at = malloc(asize);
+    if (!at)
+    {
+        return;
+    }
+    DWORD ifindex = 0;
+    if (GetIpAddrTable(at, &asize, 0) == NO_ERROR)
+    {
+        for (DWORD i = 0; i < at->dwNumEntries; i++)
+        {
+            if (at->table[i].dwAddr == want.S_un.S_addr)
+            {
+                ifindex = at->table[i].dwIndex;
+                break;
+            }
+        }
+    }
+    free(at);
+    if (!ifindex)
+    {
+        return;
+    }
+
+    /* collect destination subnets routed through the VPN interface */
+    DWORD fsize = 0;
+    if (GetIpForwardTable(NULL, &fsize, 0) != ERROR_INSUFFICIENT_BUFFER)
+    {
+        return;
+    }
+    PMIB_IPFORWARDTABLE ft = malloc(fsize);
+    if (!ft)
+    {
+        return;
+    }
+    if (GetIpForwardTable(ft, &fsize, 0) == NO_ERROR)
+    {
+        for (DWORD i = 0; i < ft->dwNumEntries; i++)
+        {
+            const MIB_IPFORWARDROW *r = &ft->table[i];
+            /* skip the default route (would allow the whole internet as
+             * source) and entries on other interfaces */
+            if (r->dwForwardIfIndex != ifindex || r->dwForwardDest == 0)
+            {
+                continue;
+            }
+            UINT dest = ntohl(r->dwForwardDest);
+            UINT mask = ntohl(r->dwForwardMask);
+            int plen = PopCount32(mask);
+            WCHAR entry[32];
+            _snwprintf_s(entry, _countof(entry), _TRUNCATE, L"%u.%u.%u.%u/%d",
+                         (dest >> 24) & 0xff, (dest >> 16) & 0xff, (dest >> 8) & 0xff,
+                         dest & 0xff, plen);
+            /* dedupe + length cap (netsh cmdline stays comfortably small) */
+            if (wcsstr(scope, entry) == NULL && wcslen(scope) + wcslen(entry) + 1 < scope_len - 2)
+            {
+                wcsncat(scope, L",", scope_len - wcslen(scope) - 1);
+                wcsncat(scope, entry, scope_len - wcslen(scope) - 1);
+            }
+        }
+    }
+    free(ft);
+}
+
 static void
 PortFwdLog(connection_t *c, const WCHAR *line)
 {
@@ -431,7 +531,7 @@ PortFwdApply(connection_t *c, const WCHAR *vpn_ip)
     /* restart from a clean slate (soft reconnects may hand out a new IP) */
     PortFwdCleanup(c);
 
-    DeriveSubnet24(vpn_ip, pf_state.subnet, _countof(pf_state.subnet));
+    BuildVpnScopeList(vpn_ip, pf_state.scope, _countof(pf_state.scope));
     pf_state.conn_id = c->id;
 
     WCHAR msg[512];
@@ -440,18 +540,19 @@ PortFwdApply(connection_t *c, const WCHAR *vpn_ip)
 
     if (cfg.dmz_target[0] == L'\0')
     {
-        /* DMZ = this machine: allow all TCP/UDP ports inbound from the VPN subnet */
+        /* DMZ = this machine: allow all TCP/UDP ports inbound from the VPN
+         * subnets (local /24 plus every subnet routed via the VPN interface) */
         _snwprintf_s(args, _countof(args), _TRUNCATE,
                      L"advfirewall firewall add rule name=\"%lsDMZ\" dir=in action=allow "
                      L"remoteip=%ls profile=any",
-                     PORTFWD_RULE_PREFIX, pf_state.subnet);
+                     PORTFWD_RULE_PREFIX, pf_state.scope);
         DWORD rc = RunNetsh(args, err, _countof(err));
         if (rc == 0)
         {
             pf_state.dmz_applied = TRUE;
             _snwprintf_s(msg, _countof(msg), _TRUNCATE,
                          L"DMZ=self: inbound allowed from %ls (all TCP/UDP ports)",
-                         pf_state.subnet);
+                         pf_state.scope);
             PortFwdLog(c, msg);
         }
         else
@@ -485,12 +586,12 @@ PortFwdApply(connection_t *c, const WCHAR *vpn_ip)
             continue;
         }
 
-        /* firewall allow rule for the listen port, scoped to the VPN subnet */
+        /* firewall allow rule for the listen port, scoped to the VPN subnets */
         _snwprintf_s(args, _countof(args), _TRUNCATE,
                      L"advfirewall firewall add rule name=\"%ls%ls_%u\" dir=in action=allow "
                      L"protocol=%ls localport=%u remoteip=%ls profile=any",
                      PORTFWD_RULE_PREFIX, r->proto, r->listen_port, r->proto, r->listen_port,
-                     pf_state.subnet);
+                     pf_state.scope);
         RunNetsh(args, NULL, 0);
 
         if (is_tcp)
