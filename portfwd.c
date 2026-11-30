@@ -150,40 +150,72 @@ static struct
 /* Hidden command runners (ports of RunNetsh/RunPowerShell) */
 
 /* Run a hidden command; if err_out is non-NULL the process stderr (converted
- * from the console code page) is copied there for diagnostics. */
+ * from the console code page) is copied there for diagnostics; launch
+ * failures report the Win32 error code the same way. */
 static DWORD
 RunCommand(const WCHAR *exe, const WCHAR *args, DWORD timeout_ms,
            WCHAR *err_out, size_t err_out_len)
 {
+    if (err_out && err_out_len > 0)
+    {
+        err_out[0] = L'\0'; /* never let the caller read stack garbage */
+    }
+
     WCHAR cmdline[2048];
     _snwprintf_s(cmdline, _countof(cmdline), _TRUNCATE, L"\"%ls\" %ls", exe, args);
 
     SECURITY_ATTRIBUTES sa = { .nLength = sizeof(sa), .bInheritHandle = TRUE };
-    HANDLE out_r = NULL, out_w = NULL, err_r = NULL, err_w = NULL;
+    HANDLE out_r = NULL, out_w = NULL, err_r = NULL, err_w = NULL, in_w = NULL;
     if (!CreatePipe(&out_r, &out_w, &sa, 0) || !CreatePipe(&err_r, &err_w, &sa, 0))
     {
+        if (err_out && err_out_len > 0)
+        {
+            _snwprintf_s(err_out, err_out_len, _TRUNCATE,
+                         L"CreatePipe failed (error %lu)", GetLastError());
+        }
         return (DWORD)-1;
     }
     /* our read ends must not be inherited by the child */
     SetHandleInformation(out_r, HANDLE_FLAG_INHERIT, 0);
     SetHandleInformation(err_r, HANDLE_FLAG_INHERIT, 0);
 
+    /* stdin: NUL device -- a NULL hStdInput under STARTF_USESTDHANDLES makes
+     * CreateProcess fail on some setups */
+    in_w = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                       OPEN_EXISTING, 0, NULL);
+
     STARTUPINFOW si = { 0 };
     si.cb = sizeof(si);
     si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
     si.wShowWindow = SW_HIDE;
+    si.hStdInput = in_w;
     si.hStdOutput = out_w;
     si.hStdError = err_w;
     PROCESS_INFORMATION pi = { 0 };
 
     BOOL ok = CreateProcessW(exe, cmdline, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL,
                              &si, &pi);
+    if (!ok)
+    {
+        /* retry the classic way: let the system parse the whole command line */
+        ok = CreateProcessW(NULL, cmdline, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL,
+                            &si, &pi);
+    }
+    if (in_w != INVALID_HANDLE_VALUE && in_w)
+    {
+        CloseHandle(in_w);
+    }
     CloseHandle(out_w);
     CloseHandle(err_w);
     if (!ok)
     {
         CloseHandle(out_r);
         CloseHandle(err_r);
+        if (err_out && err_out_len > 0)
+        {
+            _snwprintf_s(err_out, err_out_len, _TRUNCATE,
+                         L"CreateProcess failed (error %lu)", GetLastError());
+        }
         return (DWORD)-1;
     }
 
