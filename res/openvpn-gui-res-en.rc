@@ -351,6 +351,7 @@ BEGIN
     EDITTEXT ID_EDT_PORTFWD_TARGET_PORT, 220, 193, 55, 13, ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP
     PUSHBUTTON "Add", ID_BTN_PORTFWD_ADD, 10, 212, 60, 14, BS_PUSHBUTTON | WS_TABSTOP
     PUSHBUTTON "Delete", ID_BTN_PORTFWD_DEL, 80, 212, 60, 14, BS_PUSHBUTTON | WS_TABSTOP
+    AUTOCHECKBOX "HTTP mode (rewrite Host)", ID_CHK_PORTFWD_HTTPMODE, 150, 214, 140, 10
     DEFPUSHBUTTON "OK", IDOK, 185, 232, 50, 14, BS_DEFPUSHBUTTON | WS_TABSTOP
     PUSHBUTTON "Cancel", IDCANCEL, 240, 232, 50, 14, BS_PUSHBUTTON | WS_TABSTOP
 END
@@ -591,6 +592,7 @@ OpenVPN is probably not installed"
     IDS_ERR_PORTFWD_TARGET_PORT     "The target port must be between 1 and 65535."
     IDS_ERR_PORTFWD_DMZ_IP          "The DMZ target is not a valid IPv4 address. Leave it empty for DMZ-to-self."
     IDS_ERR_PORTFWD_SAVE            "Saving the port forwarding settings failed."
+    IDS_CHK_PORTFWD_HTTP            "HTTP mode (rewrite Host)"
     IDS_NFO_ENGINE_INSTALL_ASK      "The OpenVPN engine was not detected on this machine.\n\nDownload and install OpenVPN %ls automatically?"
     IDS_NFO_ENGINE_DOWNLOADING      "Downloading the OpenVPN %ls installer…"
     IDS_ERR_ENGINE_DOWNLOAD         "The OpenVPN installer could not be downloaded.\nInstall OpenVPN Community manually from https://openvpn.net/community-downloads/ or place the MSI next to this program and retry."

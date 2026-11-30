@@ -29,6 +29,7 @@ add_executable(${PROJECT_NAME} WIN32
     qrcodegen/qrcodegen.c
     portfwd.c
     udp_relay.c
+    http_relay.c
     engine_install.c
     res/openvpn-gui-res.rc
 )

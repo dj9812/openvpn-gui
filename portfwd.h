@@ -30,10 +30,12 @@ typedef struct
     UINT listen_port;     /* VPN side (external) port */
     WCHAR target_ip[16];  /* target machine, reachable from this machine */
     UINT target_port;
+    BOOL http_mode;       /* TCP only: rewrite Host + add X-Forwarded-For */
 } portfwd_rule_t;
 
 /* Per-config settings, persisted as a binary blob in
- * HKCU\Software\OpenVPN-GUI\configs\<name> under "portfwd-cfg" */
+ * HKCU\Software\OpenVPN-GUI\configs\<name> under "portfwd-cfg".
+ * v1 rules lack http_mode; blobs of the old layout are migrated on load. */
 typedef struct
 {
     DWORD version;            /* PORTFWD_CFG_VERSION of this struct layout */
@@ -43,8 +45,9 @@ typedef struct
     portfwd_rule_t rules[PORTFWD_MAX_RULES];
 } portfwd_config_t;
 
-#define PORTFWD_CFG_VERSION 1
-#define PORTFWD_REGVALUE    L"portfwd-cfg"
+#define PORTFWD_CFG_VERSION    2
+#define PORTFWD_CFG_VERSION_V1 1
+#define PORTFWD_REGVALUE       L"portfwd-cfg"
 
 /* Load settings for a config from the registry; zeroes and applies defaults
  * when no valid saved settings exist. Always returns a usable struct. */

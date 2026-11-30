@@ -339,6 +339,7 @@ BEGIN
     EDITTEXT ID_EDT_PORTFWD_TARGET_PORT, 220, 193, 55, 13, ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP
     PUSHBUTTON "添加", ID_BTN_PORTFWD_ADD, 10, 212, 60, 14, BS_PUSHBUTTON | WS_TABSTOP
     PUSHBUTTON "删除", ID_BTN_PORTFWD_DEL, 80, 212, 60, 14, BS_PUSHBUTTON | WS_TABSTOP
+    AUTOCHECKBOX "HTTP 模式（改写 Host）", ID_CHK_PORTFWD_HTTPMODE, 150, 214, 140, 10
     DEFPUSHBUTTON "确定", IDOK, 185, 232, 50, 14, BS_DEFPUSHBUTTON | WS_TABSTOP
     PUSHBUTTON "取消", IDCANCEL, 240, 232, 50, 14, BS_PUSHBUTTON | WS_TABSTOP
 END
@@ -577,6 +578,7 @@ Wintun驱动程序将无法正常工作。"
     IDS_ERR_PORTFWD_TARGET_PORT     "目标端口应为 1-65535。"
     IDS_ERR_PORTFWD_DMZ_IP          "DMZ 目标不是有效的 IPv4 地址。DMZ=本机时请留空。"
     IDS_ERR_PORTFWD_SAVE            "端口转发设置保存失败。"
+    IDS_CHK_PORTFWD_HTTP            "HTTP 模式（改写 Host）"
     IDS_NFO_ENGINE_INSTALL_ASK      "未检测到 OpenVPN 引擎。\n\n是否自动下载并安装 OpenVPN %ls？"
     IDS_NFO_ENGINE_DOWNLOADING      "正在下载 OpenVPN %ls 安装包…"
     IDS_ERR_ENGINE_DOWNLOAD         "OpenVPN 安装包下载失败。\n请手动安装 OpenVPN Community（https://openvpn.net/community-downloads/），或把 MSI 放到本程序同目录后重试。"

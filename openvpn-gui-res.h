@@ -181,6 +181,7 @@
 #define ID_EDT_PORTFWD_TARGET_PORT      557
 #define ID_BTN_PORTFWD_ADD              558
 #define ID_BTN_PORTFWD_DEL              559
+#define ID_CHK_PORTFWD_HTTPMODE         560
 
 /* General settings contd.. */
 
@@ -378,6 +379,7 @@
 #define IDS_ERR_ENGINE_DOWNLOAD         2319
 #define IDS_ERR_ENGINE_INSTALL          2320
 #define IDS_ERR_ENGINE_NOT_FOUND        2321
+#define IDS_CHK_PORTFWD_HTTP            2322
 
 /* Timer IDs */
 #define IDT_STOP_TIMER                  2500 /* Timer used to trigger force termination */

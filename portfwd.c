@@ -32,9 +32,22 @@
 #include "localization.h"
 #include "misc.h"
 #include "udp_relay.h"
+#include "http_relay.h"
 #include "portfwd.h"
 
 extern options_t o;
+
+/* v1 rule layout (before http_mode existed) -- used to migrate old blobs */
+typedef struct
+{
+    WCHAR proto[4];
+    UINT listen_port;
+    WCHAR target_ip[16];
+    UINT target_port;
+} portfwd_rule_v1_t;
+
+static_assert(sizeof(portfwd_rule_v1_t) == 48, "v1 rule layout");
+static_assert(sizeof(portfwd_rule_t) == 52, "current rule layout");
 
 /* All firewall rules we create carry this prefix and are removed wholesale */
 #define PORTFWD_RULE_PREFIX L"VpnClient_"
@@ -50,7 +63,34 @@ PortFwdLoad(const WCHAR *config_name, portfwd_config_t *cfg)
     cfg->auto_reconnect = TRUE; /* default on, as in VpnClient */
 
     DWORD size = GetConfigRegistryValue(config_name, PORTFWD_REGVALUE, (BYTE *)cfg, sizeof(*cfg));
-    if (size != sizeof(*cfg) || cfg->version != PORTFWD_CFG_VERSION)
+    if (size == sizeof(*cfg) && cfg->version == PORTFWD_CFG_VERSION)
+    {
+        /* current layout */
+    }
+    else if (cfg->version == PORTFWD_CFG_VERSION_V1 && size == sizeof(portfwd_config_t))
+    {
+        /* v1 blob read into the (larger) v2 struct: rules array has shifted
+         * offsets, so migrate through a local copy */
+        portfwd_config_t old = *cfg;
+        portfwd_config_t out = { 0 };
+        out.version = PORTFWD_CFG_VERSION;
+        out.auto_reconnect = old.auto_reconnect;
+        out.num_rules = old.num_rules;
+        wcsncpy(out.dmz_target, old.dmz_target, _countof(out.dmz_target) - 1);
+        /* v1 rules are 48 bytes, v2 rules 52 -- recover field by field */
+        portfwd_rule_v1_t *v1 = (portfwd_rule_v1_t *)(void *)old.rules;
+        for (DWORD i = 0; i < old.num_rules && i < PORTFWD_MAX_RULES; i++)
+        {
+            wcsncpy(out.rules[i].proto, v1[i].proto, _countof(out.rules[i].proto) - 1);
+            out.rules[i].listen_port = v1[i].listen_port;
+            wcsncpy(out.rules[i].target_ip, v1[i].target_ip,
+                    _countof(out.rules[i].target_ip) - 1);
+            out.rules[i].target_port = v1[i].target_port;
+            out.rules[i].http_mode = FALSE;
+        }
+        *cfg = out;
+    }
+    else
     {
         /* missing or incompatible blob: keep defaults */
         CLEAR(*cfg);
@@ -145,6 +185,8 @@ static struct
     int num_tcp;
     udp_relay_t *relays[PORTFWD_MAX_RULES];
     int num_relays;
+    http_relay_t *http_relays[PORTFWD_MAX_RULES];
+    int num_http_relays;
 } pf_state = { .conn_id = -1 };
 
 /* ------------------------------------------------------------------------ */
@@ -480,6 +522,12 @@ PortFwdCleanup(connection_t *c)
     }
     pf_state.num_relays = 0;
 
+    for (int i = 0; i < pf_state.num_http_relays; i++)
+    {
+        HttpRelayStop(pf_state.http_relays[i]);
+    }
+    pf_state.num_http_relays = 0;
+
     WCHAR args[512];
     for (int i = 0; i < pf_state.num_tcp; i++)
     {
@@ -596,20 +644,43 @@ PortFwdApply(connection_t *c, const WCHAR *vpn_ip)
 
         if (is_tcp)
         {
-            _snwprintf_s(args, _countof(args), _TRUNCATE,
-                         L"interface portproxy add v4tov4 listenaddress=%ls listenport=%u "
-                         L"connectaddress=%ls connectport=%u",
-                         vpn_ip, r->listen_port, r->target_ip, r->target_port);
-            DWORD rc = RunNetsh(args, err, _countof(err));
-            if (rc == 0)
+            if (r->http_mode)
             {
-                applied_tcp_t *a = &pf_state.tcp_applied[pf_state.num_tcp++];
-                wcsncpy(a->ip, vpn_ip, _countof(a->ip) - 1);
-                a->port = r->listen_port;
-                _snwprintf_s(msg, _countof(msg), _TRUNCATE, L"TCP :%u -> %ls:%u active",
-                             r->listen_port, r->target_ip, r->target_port);
-                PortFwdLog(c, msg);
+                /* HTTP-aware relay: rewrite Host, add X-Forwarded-For */
+                http_relay_t *relay = HttpRelayStart(vpn_ip, r->listen_port, r->target_ip,
+                                                     r->target_port);
+                if (relay)
+                {
+                    pf_state.http_relays[pf_state.num_http_relays++] = relay;
+                    _snwprintf_s(msg, _countof(msg), _TRUNCATE,
+                                 L"TCP :%u -> %ls:%u active (HTTP mode, Host rewritten)",
+                                 r->listen_port, r->target_ip, r->target_port);
+                    PortFwdLog(c, msg);
+                }
+                else
+                {
+                    _snwprintf_s(msg, _countof(msg), _TRUNCATE,
+                                 L"TCP :%u -> %ls:%u HTTP relay failed to start (port conflict?)",
+                                 r->listen_port, r->target_ip, r->target_port);
+                    PortFwdLog(c, msg);
+                }
             }
+            else
+            {
+                _snwprintf_s(args, _countof(args), _TRUNCATE,
+                             L"interface portproxy add v4tov4 listenaddress=%ls listenport=%u "
+                             L"connectaddress=%ls connectport=%u",
+                             vpn_ip, r->listen_port, r->target_ip, r->target_port);
+                DWORD rc = RunNetsh(args, err, _countof(err));
+                if (rc == 0)
+                {
+                    applied_tcp_t *a = &pf_state.tcp_applied[pf_state.num_tcp++];
+                    wcsncpy(a->ip, vpn_ip, _countof(a->ip) - 1);
+                    a->port = r->listen_port;
+                    _snwprintf_s(msg, _countof(msg), _TRUNCATE, L"TCP :%u -> %ls:%u active",
+                                 r->listen_port, r->target_ip, r->target_port);
+                    PortFwdLog(c, msg);
+                }
             else
             {
                 _snwprintf_s(msg, _countof(msg), _TRUNCATE,
@@ -617,6 +688,7 @@ PortFwdApply(connection_t *c, const WCHAR *vpn_ip)
                              r->listen_port, r->target_ip, r->target_port, rc,
                              err[0] ? err : L"(no output)");
                 PortFwdLog(c, msg);
+            }
             }
         }
         else
@@ -660,7 +732,7 @@ PortFwdRuleToItem(HWND lv, portfwd_rule_t *r)
     LVITEMW item = { .mask = LVIF_TEXT };
 
     item.iSubItem = 0;
-    item.pszText = r->proto;
+    item.pszText = (r->http_mode && _wcsicmp(r->proto, L"TCP") == 0) ? L"TCP+HTTP" : r->proto;
     item.iItem = ListView_GetItemCount(lv);
     ListView_InsertItem(lv, &item);
 
@@ -698,6 +770,7 @@ PortFwdDlgAddRule(HWND dlg, portfwd_dlg_t *pd)
         return FALSE;
     }
     wcscpy(r.proto, sel == 0 ? L"TCP" : L"UDP");
+    r.http_mode = sel == 0 && IsDlgButtonChecked(dlg, ID_CHK_PORTFWD_HTTPMODE) == BST_CHECKED;
 
     BOOL ok;
     r.listen_port = GetDlgItemInt(dlg, ID_EDT_PORTFWD_LISTEN, &ok, FALSE);
