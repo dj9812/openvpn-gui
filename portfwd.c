@@ -212,9 +212,45 @@ RunCommand(const WCHAR *exe, const WCHAR *args, DWORD timeout_ms,
         err_out[0] = L'\0';
         if (n > 0)
         {
-            /* netsh speaks the console code page (e.g. GBK on zh-CN) */
-            MultiByteToWideChar(CP_ACP, 0, errbuf, (int)n, err_out, (int)err_out_len - 1);
-            err_out[err_out_len - 1] = L'\0';
+            /* Console tools write pipe output in the console output code page
+             * (GBK on zh-CN systems). Convert strictly and fall back to UTF-8
+             * when the bytes do not decode in that code page. */
+            UINT cp = GetConsoleOutputCP();
+            int wlen = MultiByteToWideChar(cp, MB_ERR_INVALID_CHARS, errbuf, (int)n, NULL, 0);
+            if (wlen > 0)
+            {
+                MultiByteToWideChar(cp, MB_ERR_INVALID_CHARS, errbuf, (int)n, err_out,
+                                    (int)err_out_len - 1);
+            }
+            else
+            {
+                wlen = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, errbuf, (int)n, NULL, 0);
+                if (wlen > 0)
+                {
+                    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, errbuf, (int)n, err_out,
+                                        (int)err_out_len - 1);
+                }
+            }
+            if (wlen <= 0)
+            {
+                /* undecodable either way: keep printable ASCII only */
+                size_t k = 0;
+                for (DWORD j = 0; j < n && k < err_out_len - 1; j++)
+                {
+                    if (errbuf[j] >= 0x20 && errbuf[j] < 0x7f)
+                    {
+                        err_out[k++] = errbuf[j];
+                    }
+                }
+                wlen = (int)k;
+            }
+            err_out[min((size_t)wlen, err_out_len - 1)] = L'\0';
+            /* trim trailing CR/LF padding from the pipe */
+            for (WCHAR *q = err_out + wcslen(err_out); q > err_out
+                 && (q[-1] == L'\r' || q[-1] == L'\n' || q[-1] == L' '); q--)
+            {
+                q[-1] = L'\0';
+            }
         }
     }
     return exit_code;
@@ -269,7 +305,9 @@ DeriveSubnet24(const WCHAR *ip, WCHAR *subnet, size_t len)
 static void
 PortFwdLog(connection_t *c, const WCHAR *line)
 {
-    WriteStatusLog(c, L"[portfwd] ", line, false);
+    /* fileio also writes the line into the shared .log file (UTF-8, like the
+     * rest of the GUI additions), so it survives closing the status window */
+    WriteStatusLog(c, L"[portfwd] ", line, true);
 }
 
 void
