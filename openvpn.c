@@ -60,6 +60,7 @@
 #include "save_pass.h"
 #include "env_set.h"
 #include "echo.h"
+#include "portfwd.h"
 #include "pkcs11.h"
 #include "service.h"
 #include "qr.h"
@@ -435,6 +436,9 @@ OnStateChange(connection_t *c, char *data)
                 c->hwndStatus, ID_TXT_STATUS, LoadLocalizedString(IDS_NFO_STATE_ROUTE_ERROR));
             return;
         }
+
+        /* tunnel is up: apply DMZ / port forwarding rules and clean leftovers */
+        PortFwdApply(c, c->ip);
 
         SetStatusWinIcon(c->hwndStatus, ID_ICO_CONNECTED);
 
@@ -1685,6 +1689,9 @@ OnStop(connection_t *c, UNUSED char *msg)
     DWORD exit_code;
     SetMenuStatus(c, disconnected);
 
+    /* the daemon is gone: tear down port forwarding rules applied for it */
+    PortFwdCleanup(c);
+
     /* Closing of the management connection normally means that the daemon has
      * exited. If it is still running and we have not asked it to stop, only
      * the management channel was lost: stop the daemon instead of leaving it
@@ -1711,6 +1718,18 @@ OnStop(connection_t *c, UNUSED char *msg)
             c->failed_auth_attempts = 0;
             c->state = disconnected;
             CheckAndSetTrayIcon();
+
+            if (PortFwdAutoReconnect(c))
+            {
+                /* reconnect automatically instead of showing an error popup.
+                 * The status window must be closed like in the manual path,
+                 * otherwise StartOpenVPN ignores the request. */
+                WriteStatusLog(c, L"GUI> ", L"Connection lost -- reconnecting automatically",
+                               false);
+                PortFwdScheduleReconnect(c);
+                SendMessage(c->hwndStatus, WM_CLOSE, 0, 0);
+                break;
+            }
             SetDlgItemText(
                 c->hwndStatus, ID_TXT_STATUS, LoadLocalizedString(IDS_NFO_STATE_DISCONNECTED));
             SetStatusWinIcon(c->hwndStatus, ID_ICO_DISCONNECTED);

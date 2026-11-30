@@ -50,6 +50,8 @@
 #include "save_pass.h"
 #include "echo.h"
 #include "as.h"
+#include "engine_install.h"
+#include "portfwd.h"
 
 #define OVPN_EXITCODE_ERROR    1
 #define OVPN_EXITCODE_TIMEOUT  2
@@ -295,6 +297,13 @@ _tWinMain(HINSTANCE hThisInstance,
     if (!CheckVersion(FALSE))
     {
         exit(1);
+    }
+
+    /* Make sure the OpenVPN engine is available, installing it silently if
+     * needed (bundled MSI preferred, otherwise download the pinned version) */
+    if (!EngineInstalled() && EngineEnsure(NULL, TRUE))
+    {
+        GetRegistryKeys(); /* re-read install paths from the new HKLM keys */
     }
 
     if (!EnsureDirExists(o.log_dir))
@@ -736,6 +745,10 @@ WindowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
             else if (LOWORD(wParam) == IDM_CLEARPASSMENU)
             {
                 ResetSavePasswords(c);
+            }
+            else if (LOWORD(wParam) == IDM_PORTFWD_MENU)
+            {
+                ShowPortFwdSettings(c);
             }
             break;
 

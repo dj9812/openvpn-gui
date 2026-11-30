@@ -222,3 +222,29 @@ void
 MigrateUsername(UNUSED const WCHAR *config_name)
 {
 }
+
+/* Port forwarding is a GUI-only feature; PLAP runs pre-logon and must not
+ * touch firewall rules or spawn forwarders (TechSel fork) */
+BOOL
+PortFwdAutoReconnect(UNUSED connection_t *c)
+{
+    return FALSE;
+}
+
+void
+PortFwdScheduleReconnect(UNUSED connection_t *c)
+{
+    return;
+}
+
+void
+PortFwdApply(UNUSED connection_t *c, UNUSED const WCHAR *vpn_ip)
+{
+    return;
+}
+
+void
+PortFwdCleanup(UNUSED connection_t *c)
+{
+    return;
+}

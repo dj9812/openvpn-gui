@@ -238,6 +238,8 @@ CreatePopupMenus()
 
         AppendMenu(hMenu, MF_STRING, IDM_EDITMENU, LoadLocalizedString(IDS_MENU_EDITCONFIG));
         AppendMenu(hMenu, MF_STRING, IDM_CLEARPASSMENU, LoadLocalizedString(IDS_MENU_CLEARPASS));
+        AppendMenu(hMenu, MF_SEPARATOR, 0, 0);
+        AppendMenu(hMenu, MF_STRING, IDM_PORTFWD_MENU, LoadLocalizedString(IDS_MENU_PORTFWD));
 
         AppendMenu(hMenu, MF_SEPARATOR, 0, 0);
 
@@ -356,6 +358,9 @@ CreatePopupMenus()
                        MF_STRING,
                        IDM_CLEARPASSMENU,
                        LoadLocalizedString(IDS_MENU_CLEARPASS));
+            AppendMenu(hMenuConn[i], MF_SEPARATOR, 0, 0);
+            AppendMenu(
+                hMenuConn[i], MF_STRING, IDM_PORTFWD_MENU, LoadLocalizedString(IDS_MENU_PORTFWD));
 
             SetMenuStatus(c, c->state);
         }

@@ -170,6 +170,18 @@
 #define ID_STATIC_QR                    501
 #define ID_TXT_QR                       502
 
+/* Port Forwarding Settings Dialog */
+#define ID_DLG_PORTFWD                  550
+#define ID_EDT_PORTFWD_DMZ              551
+#define ID_CHK_PORTFWD_AUTORECONN       552
+#define ID_LVW_PORTFWD                  553
+#define ID_CMB_PORTFWD_PROTO            554
+#define ID_EDT_PORTFWD_LISTEN           555
+#define ID_EDT_PORTFWD_TARGET_IP        556
+#define ID_EDT_PORTFWD_TARGET_PORT      557
+#define ID_BTN_PORTFWD_ADD              558
+#define ID_BTN_PORTFWD_DEL              559
+
 /* General settings contd.. */
 
 #define ID_CHK_CONCAT_OTP               470
@@ -348,6 +360,24 @@
 #define IDS_NFO_OVPN_STATE_TCP_CONNECT  2211
 #define IDS_NFO_OVPN_STATE_AUTH_PENDING 2212
 #define IDS_NFO_OVPN_STATE_UNKNOWN      2220
+
+/* Port forwarding / engine install (TechSel fork) */
+#define IDS_MENU_PORTFWD                2300
+#define IDS_PORTFWD_COL_PROTO           2303
+#define IDS_PORTFWD_COL_LISTEN          2304
+#define IDS_PORTFWD_COL_TARGET_IP       2305
+#define IDS_PORTFWD_COL_TARGET_PORT     2306
+#define IDS_ERR_PORTFWD_PROTO           2307
+#define IDS_ERR_PORTFWD_LISTEN_PORT     2308
+#define IDS_ERR_PORTFWD_TARGET_IP       2309
+#define IDS_ERR_PORTFWD_TARGET_PORT     2310
+#define IDS_ERR_PORTFWD_DMZ_IP          2311
+#define IDS_ERR_PORTFWD_SAVE            2312
+#define IDS_NFO_ENGINE_INSTALL_ASK      2317
+#define IDS_NFO_ENGINE_DOWNLOADING      2318
+#define IDS_ERR_ENGINE_DOWNLOAD         2319
+#define IDS_ERR_ENGINE_INSTALL          2320
+#define IDS_ERR_ENGINE_NOT_FOUND        2321
 
 /* Timer IDs */
 #define IDT_STOP_TIMER                  2500 /* Timer used to trigger force termination */

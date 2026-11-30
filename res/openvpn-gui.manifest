@@ -20,8 +20,10 @@
 <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
         <requestedPrivileges>
+            <!-- Run elevated: port forwarding (netsh portproxy / firewall rules)
+                 and silent engine installation require administrator rights -->
             <requestedExecutionLevel
-                level="asInvoker"
+                level="requireAdministrator"
                 uiAccess="false"/>
         </requestedPrivileges>
     </security>

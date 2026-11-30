@@ -99,13 +99,13 @@ GetGlobalRegistryKeys()
     _sntprintf_0(o.editor, L"%ls\\%ls", windows_dir, L"System32\\notepad.exe");
     _sntprintf_0(o.log_viewer, L"%ls", o.editor);
 
-    /* Get path to OpenVPN installation. */
+    /* Get path to OpenVPN installation.
+     * A missing key is not an error: the GUI offers to install the engine. */
     if (RegOpenKeyEx(HKEY_LOCAL_MACHINE, _T("SOFTWARE\\OpenVPN"), 0, KEY_READ, &regkey)
         != ERROR_SUCCESS)
     {
         /* registry key not found */
         regkey = NULL;
-        ShowLocalizedMsg(IDS_ERR_OPEN_REGISTRY);
     }
     static_assert(_countof(o.install_path) >= MAX_PATH); /* PathAddBackslash assumes this */
     if (!regkey || !GetRegistryValue(regkey, _T(""), o.install_path, _countof(o.install_path))

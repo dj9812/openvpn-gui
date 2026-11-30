@@ -329,6 +329,32 @@ BEGIN
     LTEXT "Scan this QR code on your mobile to proceed with authentication.", ID_TXT_QR, 0, 0, 10, 10, SS_CENTER | WS_VISIBLE | SS_EDITCONTROL
 END
 
+/* Port Forwarding Settings Dialog */
+ID_DLG_PORTFWD DIALOGEX 6, 18, 300, 250
+STYLE WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | DS_CENTER | DS_SETFONT
+CAPTION "Port Forwarding Settings"
+FONT 8, "Segoe UI"
+LANGUAGE LANG_ENGLISH, SUBLANG_DEFAULT
+BEGIN
+    LTEXT "DMZ target IP (empty = this machine, allows all ports inbound from the VPN subnet):", -1, 10, 8, 280, 16
+    EDITTEXT ID_EDT_PORTFWD_DMZ, 10, 25, 120, 13, ES_AUTOHSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "Reconnect automatically when connection drops", ID_CHK_PORTFWD_AUTORECONN, 10, 45, 280, 10
+    LTEXT "Port forwarding rules (take precedence over DMZ):", -1, 10, 62, 280, 10
+    CONTROL "", ID_LVW_PORTFWD, "SysListView32", LVS_REPORT | LVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP, 10, 74, 280, 100
+    LTEXT "Protocol:", -1, 10, 182, 40, 10
+    COMBOBOX ID_CMB_PORTFWD_PROTO, 10, 193, 50, 40, CBS_DROPDOWNLIST | WS_TABSTOP
+    LTEXT "Listen port:", -1, 70, 182, 55, 10
+    EDITTEXT ID_EDT_PORTFWD_LISTEN, 70, 193, 55, 13, ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP
+    LTEXT "Target IP:", -1, 135, 182, 55, 10
+    EDITTEXT ID_EDT_PORTFWD_TARGET_IP, 135, 193, 75, 13, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT "Target port:", -1, 220, 182, 55, 10
+    EDITTEXT ID_EDT_PORTFWD_TARGET_PORT, 220, 193, 55, 13, ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP
+    PUSHBUTTON "Add", ID_BTN_PORTFWD_ADD, 10, 212, 60, 14, BS_PUSHBUTTON | WS_TABSTOP
+    PUSHBUTTON "Delete", ID_BTN_PORTFWD_DEL, 80, 212, 60, 14, BS_PUSHBUTTON | WS_TABSTOP
+    DEFPUSHBUTTON "OK", IDOK, 185, 232, 50, 14, BS_DEFPUSHBUTTON | WS_TABSTOP
+    PUSHBUTTON "Cancel", IDCANCEL, 240, 232, 50, 14, BS_PUSHBUTTON | WS_TABSTOP
+END
+
 STRINGTABLE
 LANGUAGE LANG_ENGLISH, SUBLANG_DEFAULT
 BEGIN
@@ -552,5 +578,23 @@ OpenVPN is probably not installed"
     IDS_NFO_OVPN_STATE_TCP_CONNECT  "Establishing TCP connection"
     IDS_NFO_OVPN_STATE_AUTH_PENDING "Authentication pending"
     IDS_NFO_OVPN_STATE_UNKNOWN      "?"
+
+    /* Port forwarding (TechSel fork) */
+    IDS_MENU_PORTFWD                "Port Forwarding…"
+    IDS_PORTFWD_COL_PROTO           "Protocol"
+    IDS_PORTFWD_COL_LISTEN          "Listen Port"
+    IDS_PORTFWD_COL_TARGET_IP       "Target IP"
+    IDS_PORTFWD_COL_TARGET_PORT     "Target Port"
+    IDS_ERR_PORTFWD_PROTO           "Choose a protocol (TCP or UDP)."
+    IDS_ERR_PORTFWD_LISTEN_PORT     "The listen port must be between 1 and 65535."
+    IDS_ERR_PORTFWD_TARGET_IP       "The target is not a valid IPv4 address."
+    IDS_ERR_PORTFWD_TARGET_PORT     "The target port must be between 1 and 65535."
+    IDS_ERR_PORTFWD_DMZ_IP          "The DMZ target is not a valid IPv4 address. Leave it empty for DMZ-to-self."
+    IDS_ERR_PORTFWD_SAVE            "Saving the port forwarding settings failed."
+    IDS_NFO_ENGINE_INSTALL_ASK      "The OpenVPN engine was not detected on this machine.\n\nDownload and install OpenVPN %ls automatically?"
+    IDS_NFO_ENGINE_DOWNLOADING      "Downloading the OpenVPN %ls installer…"
+    IDS_ERR_ENGINE_DOWNLOAD         "The OpenVPN installer could not be downloaded.\nInstall OpenVPN Community manually from https://openvpn.net/community-downloads/ or place the MSI next to this program and retry."
+    IDS_ERR_ENGINE_INSTALL          "Installing OpenVPN failed (msiexec exit code %lu). Run the downloaded MSI manually and retry."
+    IDS_ERR_ENGINE_NOT_FOUND        "OpenVPN was installed, but openvpn.exe is still not found. Please check the installation."
 
 END

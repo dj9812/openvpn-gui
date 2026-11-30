@@ -27,11 +27,23 @@ add_executable(${PROJECT_NAME} WIN32
     config_parser.c
     qr.c
     qrcodegen/qrcodegen.c
+    portfwd.c
+    udp_relay.c
+    engine_install.c
     res/openvpn-gui-res.rc
 )
 
 set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -DDEBUG")
-set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS} /guard:cf /Qspectre")
+# TechSel fork: /Qspectre dropped -- it requires Spectre-mitigated CRT libraries
+# that are not part of our build environment (add back for official-style builds)
+set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS} /guard:cf")
+
+# TechSel fork: sources (and localized string resources) are UTF-8; compile
+# them as UTF-8 regardless of the system code page
+if (MSVC)
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} /utf-8")
+    set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} /c 65001")
+endif ()
 
 list(APPEND CMAKE_CONFIGURATION_TYPES Asan)
 
