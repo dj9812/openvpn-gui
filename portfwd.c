@@ -195,6 +195,7 @@ RunCommand(const WCHAR *exe, const WCHAR *args, DWORD timeout_ms,
     CloseHandle(out_r);
 
     DWORD wait = WaitForSingleObject(pi.hProcess, timeout_ms);
+    BOOL timed_out = FALSE;
     DWORD exit_code = (DWORD)-1;
     if (wait == WAIT_OBJECT_0 && GetExitCodeProcess(pi.hProcess, &exit_code))
     {
@@ -202,7 +203,9 @@ RunCommand(const WCHAR *exe, const WCHAR *args, DWORD timeout_ms,
     }
     else
     {
+        /* process hung (e.g. a required service is not answering) */
         TerminateProcess(pi.hProcess, 1);
+        timed_out = TRUE;
     }
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
@@ -251,6 +254,23 @@ RunCommand(const WCHAR *exe, const WCHAR *args, DWORD timeout_ms,
             {
                 q[-1] = L'\0';
             }
+        }
+        if (timed_out)
+        {
+            /* make the -1 exit code self-explanatory */
+            WCHAR note[96];
+            _snwprintf_s(note, _countof(note), _TRUNCATE,
+                         L"(no exit -- timed out after %lu ms; check BFE/MpsSvc/iphlpsvc "
+                         L"services) ",
+                         timeout_ms);
+            size_t plen = wcslen(note);
+            size_t elen = wcslen(err_out);
+            if (plen + elen >= err_out_len)
+            {
+                elen = err_out_len - plen - 1;
+            }
+            memmove(err_out + plen, err_out, (elen + 1) * sizeof(WCHAR));
+            memcpy(err_out, note, plen * sizeof(WCHAR));
         }
     }
     return exit_code;
